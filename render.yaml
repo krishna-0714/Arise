@@ -18,3 +18,5 @@ services:
         sync: false
       - key: ALLOW_LEGACY_UNSIGNED_MODELS
         value: "false"
+      - key: CORS_ALLOW_ORIGINS
+        value: "http://localhost,http://127.0.0.1,http://localhost:8080,capacitor://localhost"

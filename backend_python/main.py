@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -26,14 +27,22 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(SecurityHeadersMiddleware)
 
-# Strict CORS for the mobile app only (Allow local testing and future production)
+# Strict CORS for local testing + configurable production origins.
+# Configure via CORS_ALLOW_ORIGINS="https://your-app.com,https://another-origin.com"
+_raw_cors_origins = os.getenv("CORS_ALLOW_ORIGINS", "")
 ALLOWED_ORIGINS = [
-    "http://localhost",
-    "http://127.0.0.1",
-    "http://api.autismassist.com",
-    "capacitor://localhost",
-    "http://localhost:8080"
+    origin.strip()
+    for origin in _raw_cors_origins.split(",")
+    if origin.strip()
 ]
+
+if not ALLOWED_ORIGINS:
+    ALLOWED_ORIGINS = [
+        "http://localhost",
+        "http://127.0.0.1",
+        "http://localhost:8080",
+        "capacitor://localhost",
+    ]
 
 app.add_middleware(
     CORSMiddleware,
