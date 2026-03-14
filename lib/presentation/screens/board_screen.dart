@@ -146,7 +146,7 @@ class _SymbolCard extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.star_rounded, size: 64, color: Colors.amber), // Replace with NetworkImage
+            _buildSymbolImage(symbol),
             const SizedBox(height: 16),
             Text(
               symbol.label,
@@ -161,5 +161,51 @@ class _SymbolCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _buildSymbolImage(SymbolModel symbol) {
+    if (symbol.imageUrl != null && symbol.imageUrl!.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.network(
+          symbol.imageUrl!,
+          width: 64,
+          height: 64,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) =>
+              _fallbackIcon(symbol.category),
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return const SizedBox(
+              width: 64,
+              height: 64,
+              child: Center(
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            );
+          },
+        ),
+      );
+    }
+    return _fallbackIcon(symbol.category);
+  }
+
+  Widget _fallbackIcon(String category) {
+    final IconData icon;
+    final Color color;
+    switch (category) {
+      case 'needs':
+        icon = Icons.restaurant_rounded;
+        color = Colors.orange;
+        break;
+      case 'emergency':
+        icon = Icons.warning_amber_rounded;
+        color = Colors.red;
+        break;
+      default:
+        icon = Icons.chat_bubble_outline_rounded;
+        color = Colors.blueAccent;
+    }
+    return Icon(icon, size: 64, color: color);
   }
 }

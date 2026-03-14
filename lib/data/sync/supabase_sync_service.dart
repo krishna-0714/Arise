@@ -32,8 +32,8 @@ class SupabaseSyncService {
           .select('id, name')
           .eq('family_id', familyId);
 
-      final rooms = (response as List)
-          .map((r) => RoomModel.fromJson(r as Map<String, dynamic>))
+      final rooms = response
+          .map((r) => RoomModel.fromJson(r))
           .toList();
 
       // Atomic batch write — all rooms written in one SQLite transaction
@@ -52,14 +52,13 @@ class SupabaseSyncService {
           .eq('family_id', familyId)
           .order('sort_order');
 
-      final symbols = (response as List).map((s) {
-        final map = s as Map<String, dynamic>;
+      final symbols = response.map((s) {
         return SymbolModel(
-          id: map['id'] as String,
-          label: map['label'] as String,
-          category: map['category'] as String,
-          roomId: map['room_id'] as String?,
-          imageUrl: map['image_url'] as String?,
+          id: s['id'] as String,
+          label: s['label'] as String,
+          category: (s['category'] as String?) ?? 'general',
+          roomId: s['room_id'] as String?,
+          imageUrl: s['image_url'] as String?,
         );
       }).toList();
 

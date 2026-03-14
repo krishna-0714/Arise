@@ -2,6 +2,7 @@ import os
 import pickle
 import hmac
 import hashlib
+import logging
 import time
 import numpy as np
 from typing import List, Dict, Optional
@@ -11,6 +12,8 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 class AIProcessor:
     """
@@ -47,13 +50,13 @@ class AIProcessor:
                     is_legacy_payload = False
                     if ":" not in model_blob:
                         if not self._accept_legacy_models():
-                            print("Rejected unsigned model payload.")
+                            logger.warning("Rejected unsigned model payload.")
                             return
                         is_legacy_payload = True
                     else:
                         signature, payload_hex = model_blob.split(":", 1)
                         if not self._verify_signature(payload_hex, signature):
-                            print("Rejected model payload with invalid signature.")
+                            logger.warning("Rejected model payload with invalid signature.")
                             return
                     model_bytes = bytes.fromhex(payload_hex)
                     data = pickle.loads(model_bytes)
@@ -66,7 +69,7 @@ class AIProcessor:
                             # Upgrade legacy unsigned payloads in place after successful load.
                             self._save_model()
         except Exception as e:
-            print(f"Error loading model from DB: {e}")
+            logger.error("Error loading model from DB: %s", e)
 
     def _save_model(self):
         if not self.supabase:
@@ -78,7 +81,7 @@ class AIProcessor:
             model_hex = model_bytes.hex()
             signature = self._sign_payload(model_hex)
             if not signature:
-                print("Skipping model save because signing key is missing.")
+                logger.warning("Skipping model save because signing key is missing.")
                 return
             model_blob = f"{signature}:{model_hex}"
             
@@ -88,7 +91,7 @@ class AIProcessor:
                 "updated_at": int(time.time()),
             }).execute()
         except Exception as e:
-            print(f"Error saving model to DB: {e}")
+            logger.error("Error saving model to DB: %s", e)
 
     def _get_signing_key(self) -> bytes:
         key = os.getenv("MODEL_SIGNING_KEY") or os.getenv("SUPABASE_KEY", "")
@@ -147,10 +150,9 @@ class AIProcessor:
             return "Unknown Context"
 
         vector_scaled = self.scaler.transform(vector)
-        if self.model is not None:
-            prediction = self.model.predict(vector_scaled)
-            return prediction[0]
-        return "Unknown Context"
+        assert self.model is not None  # narrowing: guarded by is_trained check above
+        prediction = self.model.predict(vector_scaled)
+        return prediction[0]
 
     def update_model(self, X_train: List[List[Dict]], y_train: List[str]):
         """
@@ -190,8 +192,8 @@ class AIProcessor:
              self.model = KNeighborsClassifier(n_neighbors=n_neighbors, weights="distance")
 
         X_scaled = self.scaler.fit_transform(X_matrix)
-        if self.model is not None:
-            self.model.fit(X_scaled, y_array)
-            self.is_trained = True
+        assert self.model is not None  # narrowing: assigned above in update_model
+        self.model.fit(X_scaled, y_array)
+        self.is_trained = True
 
         self._save_model()

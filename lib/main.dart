@@ -7,6 +7,7 @@ import 'presentation/providers/context_provider.dart';
 import 'domain/repositories/i_symbol_repository.dart';
 import 'domain/repositories/i_context_repository.dart';
 import 'data/repositories/symbol_repository_impl.dart';
+import 'data/repositories/context_repository_impl.dart';
 import 'data/sync/supabase_sync_service.dart';
 import 'presentation/screens/board_screen.dart';
 
