@@ -52,7 +52,7 @@ class BoardScreen extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-      color: statusColor.withOpacity(0.1),
+      color: statusColor.withValues(alpha: 0.1),
       child: Row(
         children: [
           Icon(statusIcon, color: statusColor),
@@ -137,7 +137,7 @@ class _SymbolCard extends StatelessWidget {
           border: Border.all(color: Colors.grey.shade300, width: 2),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withValues(alpha: 0.05),
               blurRadius: 10,
               offset: const Offset(0, 4),
             )

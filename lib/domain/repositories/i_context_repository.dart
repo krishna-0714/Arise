@@ -1,4 +1,4 @@
-import 'package:wifi_iot/wifi_iot.dart';
+import 'package:wifi_scan/wifi_scan.dart';
 import '../models/wifi_fingerprint_model.dart';
 import 'package:flutter/foundation.dart';
 import '../../data/api/ai_api_client.dart';
@@ -51,22 +51,29 @@ class ContextRepositoryImpl implements IContextRepository {
   @override
   Future<List<WifiFingerprintModel>> scanWifiNetworks() async {
     try {
-      final isWifiEnabled = await WiFiForIoTPlugin.isEnabled();
-      if (!isWifiEnabled) {
-         await WiFiForIoTPlugin.setEnabled(true);
+      final canStartScan = await WiFiScan.instance.canStartScan(askPermissions: true);
+      if (canStartScan == CanStartScan.yes) {
+        await WiFiScan.instance.startScan();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
       }
 
-      final List<WifiNetwork> networks = await WiFiForIoTPlugin.loadWifiList();
+      final canGetResults = await WiFiScan.instance.canGetScannedResults(askPermissions: true);
+      if (canGetResults != CanGetScannedResults.yes) {
+        debugPrint("Cannot get Wi-Fi scan results: $canGetResults");
+        return [];
+      }
+
+      final List<WiFiAccessPoint> networks = await WiFiScan.instance.getScannedResults();
       final int currentTimestamp = DateTime.now().millisecondsSinceEpoch;
 
       final fingerprints = networks
-          .where((network) => (network.bssid ?? '').isNotEmpty)
+          .where((network) => network.bssid.isNotEmpty)
           .map(
             (network) => WifiFingerprintModel(
-              bssid: network.bssid!,
-              ssid: network.ssid ?? 'Unknown',
-              level: network.level ?? -100,
-              frequency: network.frequency ?? 2400,
+              bssid: network.bssid,
+              ssid: network.ssid.isEmpty ? 'Unknown' : network.ssid,
+              level: network.level,
+              frequency: network.frequency,
               timestamp: currentTimestamp,
             ),
           )
