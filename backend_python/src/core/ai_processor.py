@@ -5,7 +5,7 @@ import hashlib
 import logging
 import time
 import numpy as np
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Any
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.preprocessing import StandardScaler
 from supabase import create_client, Client
@@ -55,11 +55,14 @@ class AIProcessor:
                         is_legacy_payload = True
                     else:
                         signature, payload_hex = model_blob.split(":", 1)
+                        if not signature or not payload_hex:
+                            logger.warning("Rejected model payload with invalid format.")
+                            return
                         if not self._verify_signature(payload_hex, signature):
                             logger.warning("Rejected model payload with invalid signature.")
                             return
                     model_bytes = bytes.fromhex(payload_hex)
-                    data = pickle.loads(model_bytes)
+                    data = self._deserialize_model_payload(model_bytes)
                     if data.get("model") is not None:
                         self.model = data["model"]
                         self.scaler = data["scaler"]
@@ -73,6 +76,8 @@ class AIProcessor:
 
     def _save_model(self):
         if not self.supabase:
+            return
+        if self.model is None or not self.features:
             return
         try:
             model_bytes = pickle.dumps(
@@ -94,7 +99,7 @@ class AIProcessor:
             logger.error("Error saving model to DB: %s", e)
 
     def _get_signing_key(self) -> bytes:
-        key = os.getenv("MODEL_SIGNING_KEY") or os.getenv("SUPABASE_KEY", "")
+        key = os.getenv("MODEL_SIGNING_KEY", "")
         return key.encode("utf-8")
 
     def _sign_payload(self, payload_hex: str) -> str:
@@ -110,8 +115,19 @@ class AIProcessor:
         return hmac.compare_digest(signature, expected)
 
     def _accept_legacy_models(self) -> bool:
-        raw_value = os.getenv("ALLOW_LEGACY_UNSIGNED_MODELS", "true")
+        raw_value = os.getenv("ALLOW_LEGACY_UNSIGNED_MODELS", "false")
         return raw_value.lower() in {"1", "true", "yes", "on"}
+
+    def _deserialize_model_payload(self, model_bytes: bytes) -> Dict[str, Any]:
+        data = pickle.loads(model_bytes)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid model payload shape.")
+        features = data.get("features")
+        if not isinstance(features, list) or any(not isinstance(item, str) for item in features):
+            raise ValueError("Invalid model feature payload.")
+        if "model" not in data or "scaler" not in data:
+            raise ValueError("Missing model payload fields.")
+        return data
 
     def _vectorize_fingerprints(self, user_fingerprints: List[Dict]) -> np.ndarray:
         """
@@ -186,10 +202,9 @@ class AIProcessor:
         X_matrix = np.array(matrix)
         y_array = np.array(y_train)
 
-        # Cap n_neighbors to avoid ValueError when training set is small
+        # Rebuild the classifier each training pass so n_neighbors always matches data size.
         n_neighbors = min(3, len(X_train))
-        if self.model is None or not self.is_trained:
-             self.model = KNeighborsClassifier(n_neighbors=n_neighbors, weights="distance")
+        self.model = KNeighborsClassifier(n_neighbors=n_neighbors, weights="distance")
 
         X_scaled = self.scaler.fit_transform(X_matrix)
         assert self.model is not None  # narrowing: assigned above in update_model

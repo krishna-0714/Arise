@@ -49,6 +49,23 @@ class RoomRepositoryImpl {
     await batch.commit(noResult: true); // Transaction commit — atomic write
   }
 
+  /// Replaces the full local cache with the latest room snapshot from Supabase.
+  Future<void> replaceAllRooms(List<RoomModel> rooms) async {
+    final db = await _dbHelper.database;
+    await db.transaction((txn) async {
+      await txn.delete('cached_rooms');
+      final batch = txn.batch();
+      for (final room in rooms) {
+        batch.insert(
+          'cached_rooms',
+          {'id': room.id, 'name': room.name},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   /// Deletes a room by ID
   Future<void> deleteRoom(String id) async {
     final db = await _dbHelper.database;

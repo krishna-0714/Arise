@@ -12,6 +12,11 @@ app = FastAPI(
 )
 
 print("Starting Autism Assist AI Microservice...")
+if not os.getenv("MODEL_SIGNING_KEY"):
+    print("WARNING: MODEL_SIGNING_KEY is not set. Model persistence will be disabled.")
+
+if os.getenv("ALLOW_LEGACY_UNSIGNED_MODELS", "false").lower() in {"1", "true", "yes", "on"}:
+    print("WARNING: ALLOW_LEGACY_UNSIGNED_MODELS is enabled. This is insecure for production.")
 
 
 # Custom middleware to add security headers

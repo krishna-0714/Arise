@@ -8,6 +8,33 @@ class SymbolRepositoryImpl implements ISymbolRepository {
 
   Future<Database> getDatabase() async => await _dbHelper.database;
 
+  Future<void> replaceAllSymbols(List<SymbolModel> symbols) async {
+    final db = await _dbHelper.database;
+    await db.transaction((txn) async {
+      await txn.delete('cached_symbols');
+      final batch = txn.batch();
+      for (final symbol in symbols) {
+        batch.insert(
+          'cached_symbols',
+          {
+            'id': symbol.id,
+            'label': symbol.label,
+            'category': symbol.category,
+            'room_id': symbol.roomId,
+            'image_url': symbol.imageUrl,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  Future<void> clearAll() async {
+    final db = await _dbHelper.database;
+    await db.delete('cached_symbols');
+  }
+
   @override
   Future<void> addSymbol(SymbolModel symbol) async {
     final db = await _dbHelper.database;
@@ -109,8 +136,17 @@ class SymbolRepositoryImpl implements ISymbolRepository {
     // In the Minimal SQLite architecture, usage count tracking happens in the 
     // `offline_queue` table which SyncEngine later fires to Supabase to calculate metrics.
     final db = await _dbHelper.database;
+    final symbolRows = await db.query(
+      'cached_symbols',
+      columns: ['room_id'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    final roomId = symbolRows.isNotEmpty ? symbolRows.first['room_id'] as String? : null;
     await db.insert('offline_queue', {
       'symbol_id': id,
+      'room_id': roomId,
       'timestamp': DateTime.now().millisecondsSinceEpoch,
     });
   }

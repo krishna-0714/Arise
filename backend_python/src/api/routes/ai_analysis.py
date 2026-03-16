@@ -1,11 +1,15 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from src.models.schemas import SentimentRequest, SentimentResponse
+from src.core.auth import get_current_user_id
 from textblob import TextBlob
 
 router = APIRouter()
 
 @router.post("/analyze-sentiment", response_model=SentimentResponse)
-async def analyze_sentiment(request: SentimentRequest):
+async def analyze_sentiment(
+    request: SentimentRequest,
+    _user_id: str = Depends(get_current_user_id),
+):
     """
     Analyzes the text from the child for signs of distress or negative emotion.
     Returns a score from -1.0 (very negative) to 1.0 (very positive).

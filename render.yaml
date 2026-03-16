@@ -11,7 +11,7 @@ services:
       - key: PYTHON_VERSION
         value: "3.12.0"
       - key: SUPABASE_URL
-        sync: false
+        value: "https://rthrdcnbdeyotulockzl.supabase.co"
       - key: SUPABASE_KEY
         sync: false
       - key: MODEL_SIGNING_KEY

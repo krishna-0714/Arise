@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -42,7 +43,7 @@ void main() async {
 
   // Request Hardware Permissions for Wi-Fi Scanning (Modern Android Requirement)
   await _requestPermissions();
-  await _runInitialSyncIfAuthenticated();
+  unawaited(_runInitialSyncIfAuthenticated());
 
   runApp(const AutiConnectApp());
 }
@@ -89,8 +90,12 @@ Future<(String?, String?)> _resolveFamilyAndDeviceIds(
   SupabaseClient client,
   User user,
 ) async {
-  String? familyId = user.userMetadata?['family_id']?.toString();
-  String? deviceId = user.userMetadata?['device_id']?.toString();
+  String? familyId =
+      user.appMetadata['family_id']?.toString() ??
+      user.userMetadata?['family_id']?.toString();
+  String? deviceId =
+      user.appMetadata['device_id']?.toString() ??
+      user.userMetadata?['device_id']?.toString();
 
   if ((familyId?.isNotEmpty ?? false) && (deviceId?.isNotEmpty ?? false)) {
     return (familyId, deviceId);

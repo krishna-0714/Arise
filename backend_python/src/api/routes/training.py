@@ -1,21 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends
-from src.core.ai_processor import AIProcessor
+from src.core.processor_cache import get_or_create_processor
 from src.core.auth import get_current_user_id
 from pydantic import BaseModel, Field, field_validator
 from typing import List, Annotated
 
 router = APIRouter()
-
-# Shared per-user cache: avoids re-loading the ML model from Supabase per request.
-# Training updates the cached instance in-place so predictions immediately reflect new training.
-_processor_cache: dict[str, AIProcessor] = {}
-
-
-def _get_processor(user_id: str) -> AIProcessor:
-    if user_id not in _processor_cache:
-        _processor_cache[user_id] = AIProcessor(user_id)
-    return _processor_cache[user_id]
-
 
 class WifiFingerprintSample(BaseModel):
     bssid: str
@@ -50,7 +39,7 @@ async def train_model(request: TrainingRequest, user_id: str = Depends(get_curre
     Send multiple scans with their corresponding room labels.
     The model is persisted securely to Supabase for each user.
     """
-    ai_engine = _get_processor(user_id)
+    ai_engine = get_or_create_processor(user_id)
     
     if len(request.scans) != len(request.labels):
         raise HTTPException(

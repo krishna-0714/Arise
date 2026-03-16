@@ -36,8 +36,8 @@ class SupabaseSyncService {
           .map((r) => RoomModel.fromJson(r))
           .toList();
 
-      // Atomic batch write — all rooms written in one SQLite transaction
-      await _roomRepo.upsertAllRooms(rooms);
+      // Atomic snapshot replace — removes stale local rooms deleted in cloud.
+      await _roomRepo.replaceAllRooms(rooms);
     } catch (e) {
       // Non-fatal — app will still use stale SQLite cache if offline
       debugPrint('Room sync skipped (offline?): $e');
@@ -62,10 +62,8 @@ class SupabaseSyncService {
         );
       }).toList();
 
-      // Atomic batch upsert into cached_symbols
-      for (final symbol in symbols) {
-        await _symbolRepo.addSymbol(symbol);
-      }
+      // Atomic snapshot replace — removes stale local symbols deleted in cloud.
+      await _symbolRepo.replaceAllSymbols(symbols);
     } catch (e) {
       debugPrint('Symbol sync skipped (offline?): $e');
     }
