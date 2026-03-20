@@ -57,6 +57,9 @@ __pycache__/
 backend_python/venv/
 backend_python/.venv/
 backend_python/__pycache__/
+/venv/
+/models_cache/
+test_server.log
 
 # Android machine-specific file
 android/local.properties

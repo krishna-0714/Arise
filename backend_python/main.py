@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
-from src.api.routes import ai_analysis, context_routing, training
+from src.api.routes import ai_analysis, context_routing, training, ml_sync, prediction
 
 app = FastAPI(
     title="Autism Assist AI Microservice",
@@ -33,7 +33,6 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 app.add_middleware(SecurityHeadersMiddleware)
 
 # Strict CORS for local testing + configurable production origins.
-# Configure via CORS_ALLOW_ORIGINS="https://your-app.com,https://another-origin.com"
 _raw_cors_origins = os.getenv("CORS_ALLOW_ORIGINS", "")
 ALLOWED_ORIGINS = [
     origin.strip()
@@ -47,6 +46,7 @@ if not ALLOWED_ORIGINS:
         "http://127.0.0.1",
         "http://localhost:8080",
         "capacitor://localhost",
+        "*"
     ]
 
 app.add_middleware(
@@ -61,7 +61,8 @@ app.add_middleware(
 app.include_router(ai_analysis.router, prefix="/api/v1", tags=["Sentiment Analysis"])
 app.include_router(context_routing.router, prefix="/api/v1", tags=["Spatial Context AI"])
 app.include_router(training.router, prefix="/api/v1", tags=["Model Training"])
-
+app.include_router(ml_sync.router, prefix="/api/v1", tags=["ML Sync"])
+app.include_router(prediction.router, prefix="/api/v1", tags=["ML Prediction"])
 
 @app.get("/")
 def read_root():
@@ -70,5 +71,5 @@ def read_root():
 
 @app.get("/health")
 def health_check():
-    # Used by Railway to verify the server started correctly
+    # Used by Render to verify the server started correctly
     return {"status": "ok", "version": "1.0.0"}

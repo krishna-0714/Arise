@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../../domain/models/symbol_model.dart';
 import '../../domain/repositories/i_context_repository.dart';
 import '../../domain/repositories/i_symbol_repository.dart';
+import '../../data/local/offline_queue_db.dart';
+import '../../data/sync/ml_sync_manager.dart';
+import '../../data/api/ai_service.dart';
 
 enum ContextState { scanning, analyzing, success, error, offline }
 
@@ -31,23 +34,24 @@ class ContextProvider extends ChangeNotifier {
     required ISymbolRepository symbolRepository,
   }) : _contextRepository = contextRepository, 
        _symbolRepository = symbolRepository {
-    _startContextLoop();
+    // START_MOD: Removed the destructive 15s Battery Drain Loop
+    // The developer will manually trigger `refreshContext()` strategically
+    // e.g., on app resume, on screen load, or via pull-to-refresh.
+    refreshContext();
   }
 
   bool _isDisposed = false;
-
-  Future<void> _startContextLoop() async {
-    while (!_isDisposed) {
-      await _analyzeCurrentContext();
-      if (_isDisposed) break;
-      await Future.delayed(const Duration(seconds: 15)); // Scan every 15s
-    }
-  }
 
   @override
   void dispose() {
     _isDisposed = true;
     super.dispose();
+  }
+
+  // START_MOD: Expose manual context refresh instead of infinite loop
+  Future<void> refreshContext() async {
+    if (_isDisposed) return;
+    await _analyzeCurrentContext();
   }
 
   Future<void> _analyzeCurrentContext() async {
@@ -64,8 +68,33 @@ class ContextProvider extends ChangeNotifier {
       
       if (room != null && room != "Unknown Context") {
         _currentRoom = room;
-        _currentSymbols = await _symbolRepository.getSymbols(roomId: _currentRoom);
+        
+        final allRoomSymbols = await _symbolRepository.getSymbols(roomId: _currentRoom);
+        
+        // ML INTEGRATION: 2. Query Python backend for personalized predictions
+        final predictedIds = await AIService.predictSymbols(
+          _currentRoom, 
+          DateTime.now().hour, 
+          DateTime.now().weekday
+        );
+        
+        if (predictedIds != null && predictedIds.isNotEmpty) {
+          allRoomSymbols.sort((a, b) {
+            int idxA = predictedIds.indexOf(a.id);
+            int idxB = predictedIds.indexOf(b.id);
+            if (idxA == -1) idxA = 999;
+            if (idxB == -1) idxB = 999;
+            return idxA.compareTo(idxB);
+          });
+        }
+        
+        _currentSymbols = allRoomSymbols;
+
         await _contextRepository.saveRoomFingerprints(_currentRoom, fingerprints);
+        
+        // ML INTEGRATION: 1. Push offline events back to Python Server
+        await MLSyncManager.syncOfflineEvents();
+        
         _errorMessage = '';
         _setState(ContextState.success);
       } else {
@@ -83,7 +112,16 @@ class ContextProvider extends ChangeNotifier {
 
   Future<void> recordSymbolTap(SymbolModel symbol) async {
     try {
+      // 1: Local App Increment
       await _symbolRepository.incrementUsageCount(symbol.id);
+      
+      // 2: Write to Local SQLite Offline Queue (for ML sync later)
+      await OfflineQueueDB.insertTapEvent(
+        symbolId: symbol.id,
+        room: _currentRoom,
+        timestamp: DateTime.now(),
+      );
+      debugPrint('Symbol queued for ML sync: ${symbol.id} in $_currentRoom');
     } catch (e) {
       debugPrint('Unable to queue symbol tap for sync: $e');
     }

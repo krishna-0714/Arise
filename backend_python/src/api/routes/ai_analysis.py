@@ -1,7 +1,17 @@
 from fastapi import APIRouter, Depends
 from src.models.schemas import SentimentRequest, SentimentResponse
 from src.core.auth import get_current_user_id
-from textblob import TextBlob
+
+# Lazy import for heavy ML dependencies
+ml_pipeline = None
+
+def get_sentiment_pipeline():
+    global ml_pipeline
+    if ml_pipeline is None:
+        from transformers import pipeline
+        # Use a lightweight, robust sentiment model
+        ml_pipeline = pipeline("sentiment-analysis", model="distilbert-base-uncased-finetuned-sst-2-english")
+    return ml_pipeline
 
 router = APIRouter()
 
@@ -11,19 +21,23 @@ async def analyze_sentiment(
     _user_id: str = Depends(get_current_user_id),
 ):
     """
-    Analyzes the text from the child for signs of distress or negative emotion.
-    Returns a score from -1.0 (very negative) to 1.0 (very positive).
+    Analyzes the text from the child for signs of distress using a pre-trained HuggingFace Transformer.
+    Returns a structured classification of their emotional state.
     """
-    analysis = TextBlob(request.text)
-    score = analysis.sentiment.polarity
+    classifier = get_sentiment_pipeline()
     
-    # Logic: If the score is negative enough, flag it as distressed
-    is_distressed = score < -0.2
+    # Run inference
+    result = classifier(request.text)[0]
+    label = result['label']
+    confidence = result['score']
     
-    # Generate a simple recommendation based on the score
-    if score < -0.5:
+    # Map model output to internal distress score (-1.0 to 1.0)
+    score = -confidence if label == 'NEGATIVE' else confidence
+    is_distressed = score < -0.4
+    
+    if score < -0.8:
         recommendation = "High distress detected. Immediate caregiver attention recommended. Suggest sensory safe-room."
-    elif score < -0.2:
+    elif score < -0.4:
         recommendation = "Mild frustration detected. Monitor closely. Suggesting a break or calming activity."
     elif score > 0.5:
         recommendation = "Positive emotion detected. Positive reinforcement recommended."
